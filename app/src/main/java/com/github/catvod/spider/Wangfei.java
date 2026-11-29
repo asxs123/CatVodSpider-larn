@@ -2,6 +2,7 @@ package com.github.catvod.spider;
 
 
 import android.text.TextUtils;
+import android.util.Base64;
 
 import com.github.catvod.bean.Class;
 import com.github.catvod.bean.Result;
@@ -25,6 +26,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+
+import org.json.JSONObject;
 
 
 public class Wangfei extends Spider {
@@ -49,7 +54,10 @@ public class Wangfei extends Spider {
         for (Element element : doc.select("li.swiper-slide > a:nth-child(1)")) {
             String name = element.attr("title");
             // 检查是否包含任何需要排除的关键词
-            boolean shouldExclude = excludeKeywords.stream().anyMatch(name::contains);
+            // boolean shouldExclude = excludeKeywords.stream().anyMatch(name::contains);
+            // [BUG修复] stream API需要API 24+, 改用普通循环兼容所有版本
+            boolean shouldExclude = false;
+            for (String kw : excludeKeywords) { if (name.contains(kw)) { shouldExclude = true; break; } }
             if (element.attr("href").startsWith("/vod-show") && !shouldExclude) {
                 String id = element.attr("href").replaceAll("\\D+", "");
                 // String name = element.attr("title");
@@ -72,14 +80,33 @@ public class Wangfei extends Spider {
         List<Vod> list = new ArrayList<>();
         String target = siteUrl + String.format("/vod-show-id-%s-page-%s.html", tid, pg);
         Document doc = Jsoup.parse(OkHttp.string(target, getHeaders()));
-        for (Element element : doc.select("a.module-poster-item")) {
+        Elements elements = doc.select("a.module-poster-item");
+        int limit = elements.size();
+        for (Element element : elements) {
             String img = element.select("div:nth-child(1) > div:nth-child(2) > img:nth-child(1)").attr("data-original");
             String name = element.attr("title");
             String remark = element.select("div:nth-child(1) > div:nth-child(1)").text();
             String id = element.attr("href").replaceAll("\\D+","");
             list.add(new Vod(id, name, img, remark));
         }
-        return Result.string(list);
+        Element lastPageA = doc.selectFirst("a[title=尾页]");
+        if (lastPageA == null) {
+            lastPageA = doc.select("#page a:last-of-type").first();
+        }
+        // [BUG修复] 添加null检查，避免页面结构不同时NullPointerException
+        if (lastPageA == null) {
+            return Result.get().vod(list).page().string();
+        }
+        String href = lastPageA.attr("href");
+        String[] split1 = href.split("page-");
+        int page = Integer.parseInt(pg);
+        if (split1.length >= 2) {
+            String suffix = split1[1];
+            // 再按 .html 截取前面数字
+            page = Integer.parseInt(suffix.split("\\.html")[0]);
+        }
+        // return Result.string(list);
+        return Result.get().vod(list).page(Integer.parseInt(pg), page, limit, Integer.MAX_VALUE).string();
     }
 
 
@@ -88,12 +115,15 @@ public class Wangfei extends Spider {
     public String detailContent(List<String> ids) {
         Document doc = Jsoup.parse(OkHttp.string(siteUrl.concat("/vod-detail-id-").concat(ids.get(0)), getHeaders()));
         String name = doc.select(".module-info-heading > h1:nth-child(1) > span:nth-child(1)").text();
-        String remarks = doc.select("div.module-info-item:nth-child(5) > div:nth-child(2)").text();
+        // String remarks = doc.select("div.module-info-item:nth-child(5) > div:nth-child(2)").text();
+        String remarks = doc.select("div.module-info-item:nth-child(2)").text();
         String img = doc.select(".ls-is-cached").attr("data-original");
         String type = doc.select("div.module-info-tag-link:nth-child(3)").text();
-        String actor = doc.select("div.module-info-item:nth-child(3) > div:nth-child(2)").text();
-        String content = doc.select(".module-info-introduction-content > p:nth-child(1)").text();
-        String director = doc.select("div.module-info-item:nth-child(2) > div:nth-child(2) > a:nth-child(1)").text();
+        String actor = doc.select("div.module-info-item:nth-child(3) > div").text();
+        String content = doc.select(".module-info-introduction-content > p").text();
+        String director = doc.select("div.module-info-item:nth-child(4) > div").text();
+        String year = doc.select("div.module-info-tag-link:nth-child(1)").text();
+        String area = doc.select("div.module-info-tag-link:nth-child(2)").text();
 
         Vod vod = new Vod();
         vod.setVodId(ids.get(0));
@@ -104,6 +134,8 @@ public class Wangfei extends Spider {
         vod.setVodContent(content);
         vod.setVodDirector(director);
         vod.setTypeName(type);
+        vod.setVodYear(year);
+        vod.setVodArea(area);
 
 
 
@@ -148,8 +180,60 @@ public class Wangfei extends Spider {
         return Result.string(list);
     }
 
-    public String playerContent(String flag, String id, List<String> vipFlags) {
-        return Result.get().url(siteUrl + id).parse().header(getHeaders()).string();
+    public String playerContent(String flag, String id, List<String> vipFlags) throws Exception {
+        String url = siteUrl + id;
+        Document mainDoc = Jsoup.connect(url)
+                                .userAgent(Util.CHROME)
+                                .timeout(15000)
+                                .ignoreContentType(true) // 防止部分接口非html返回报错
+                                .get();
+        Elements scripts = mainDoc.select("script");
+        for (Element script : scripts) {
+            String scriptText = script.html(); // 获取script内部文本
+            if (scriptText.contains("var player_aaaa")) {
+                String jsonstString = scriptText.replaceAll("var player_aaaa=", "").trim();
+                // System.out.println(jsonstString);
+                JSONObject jSONObject = new JSONObject(jsonstString);
+                // System.out.println(jSONObject);
+                String url1 = jSONObject.getString("url");
+                if (url1.contains("RAW_ANTI_BOT_")) {
+                    url1 = new String(Base64.decode(url1.replaceAll("RAW_ANTI_BOT_", ""), Base64.DEFAULT));
+                }
+                int encrypt = jSONObject.getInt("encrypt");
+                if (encrypt == 0) {
+                    if (url1.contains("m3u8") || url1.contains("mp4") || url1.contains("flv")) {
+                        url = url1;
+                    } else {
+                        Document iframeDoc = Jsoup.connect(url1)
+                                                .userAgent(Util.CHROME)
+                                                .timeout(15000)
+                                                .ignoreContentType(true) // 防止部分接口非html返回报错
+                                                .get();
+                        String mainHtml = iframeDoc.html();
+                        Matcher aliMatcher = Pattern.compile("(?:\\\")?source(?:\\\")?\\s*[:=]\\s*[\\\"'](https?://.*?\\.(m3u8|mp4|flv)(?:[^\\s\"']*|$))[\\\"']").matcher(mainHtml);
+                        if (aliMatcher.find()) {
+                            url = aliMatcher.group(1);
+                        } else {
+                            // 通用兜底匹配任意明文视频链接（兼容其他播放器）
+                            System.out.println("兜底");
+                            Matcher commonMatcher = Pattern.compile("https?://[^\"']+?\\.(m3u8|mp4|flv|ts)(?:[^\\s\"']*|$)").matcher(mainHtml);
+                            if (commonMatcher.find()) {
+                                url = commonMatcher.group();
+                            } else {
+                                System.out.println("兜底2");
+                                Matcher commonMatcher2 = Pattern.compile("(?:https?://[^\"'\\s]*)?(/[^\"'\\s]*\\.(?:m3u8|mp4|flv|ts)(?:[^\\s\"']*|$))").matcher(mainHtml);
+                                Matcher m = Pattern.compile("https?://[^/]+").matcher(url1);
+                                String baseurl = m.find() ? m.group() : "";
+                                if (commonMatcher2.find()) url = baseurl + commonMatcher2.group(1);
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        return Result.get().url(url).parse().header(getHeaders()).string();
+        // return Result.get().url(siteUrl + id).parse().header(getHeaders()).string();
     }
 }
 

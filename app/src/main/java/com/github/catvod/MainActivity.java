@@ -6,7 +6,7 @@ import android.os.Bundle;
 import com.github.catvod.crawler.Spider;
 import com.github.catvod.databinding.ActivityMainBinding;
 import com.github.catvod.spider.Init;
-import com.github.catvod.spider.PTT;
+import com.github.catvod.spider.Btt;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParser;
@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
         Logger.addLogAdapter(new AndroidLogAdapter());
         executor = Executors.newCachedThreadPool();
         executor.execute(this::initSpider);
-        spider = new PTT();
+        spider = new Btt();
         initView();
         initEvent();
     }

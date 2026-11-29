@@ -15,7 +15,7 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 
-import java.io.IOException;
+// import java.io.IOException;
 import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -114,7 +114,13 @@ public class Anime1 extends Spider {
                 if (yystr.contains("/")) {
                     yystr = yystr.substring(5);
                 }
-                int yy = Integer.parseInt(yystr);
+                // int yy = Integer.parseInt(yystr);
+                int yy;
+                try {
+                    yy = Integer.parseInt(yystr);
+                } catch (NumberFormatException e) {
+                    continue; // [BUG修复] 跳过无法解析的年份字符串
+                }
                 if (yy == yearchk) {
                     srccate.put(subobj);
                 }
@@ -127,7 +133,13 @@ public class Anime1 extends Spider {
                 if (yearchk.contains("/")) {
                     yearchk = yearchk.substring(5);
                 }
-                int yearint = Integer.parseInt(yearchk);
+                // int yearint = Integer.parseInt(yearchk);
+                int yearint;
+                try {
+                    yearint = Integer.parseInt(yearchk);
+                } catch (NumberFormatException e) {
+                    continue; // [BUG修复] 跳过无法解析的年份字符串
+                }
                 if (yearint < yy) {
                     srccate.put(subobj);
                 }
@@ -167,13 +179,15 @@ public class Anime1 extends Spider {
             String objid = dtobj.getString("link");
             if (objid.equals(id)) {
                 dtinfo = dtobj;
+                break; // [BUG修复] 找到匹配项后立即退出循环
             }
         }
-        String title = dtinfo.getString("name");
-        String mark = dtinfo.getString("hit");
-        String year = dtinfo.getString("year");
-        String season = dtinfo.getString("season");
-        String team = dtinfo.getString("team");
+        // [BUG修复] 使用optString替代getString，字段不存在时返回空字符串而非抛异常
+        String title = dtinfo.optString("name", "");
+        String mark = dtinfo.optString("hit", "");
+        String year = dtinfo.optString("year", "");
+        String season = dtinfo.optString("season", "");
+        String team = dtinfo.optString("team", "");
         JSONObject result = new JSONObject();
         JSONObject vodList = new JSONObject();
         vodList.put("vod_id", ids.get(0));
@@ -238,7 +252,7 @@ public class Anime1 extends Spider {
                     }
                     String regex = ".*[a-zA-Z\\u4e00-\\u9fa5]+.*";
                     Matcher m = Pattern.compile(regex).matcher(sourceName);
-                    if (m.matches() == true) {
+                    if (m.matches()) {
                         vod_play_Order.put(sourceName, playURL);
                     } else {
                         float count = Float.parseFloat(sourceName);

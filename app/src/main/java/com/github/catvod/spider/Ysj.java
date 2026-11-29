@@ -101,11 +101,18 @@ public class Ysj extends Spider {
         Document doc = Jsoup.parse(OkHttp.string(detailUrl.concat(ids.get(0)), getHeaders()));
         String name = doc.select("h2.title").text();
         String pic = siteUrl + doc.select("a.vodlist_thumb").attr("data-original");
-        String year = doc.select("li.data").get(0).select("a").get(0).text();
-        String area = doc.select("li.data").get(0).select("a").get(1).text();
-        String type = doc.select("li.data").get(0).select("a").get(2).text();
-        String actor = doc.select("li.data").get(2).text().replace("主演：", "");
-        String director = doc.select("li.data").get(3).text().replace("导演：", "");
+        // String year = doc.select("li.data").get(0).select("a").get(0).text();
+        // String area = doc.select("li.data").get(0).select("a").get(1).text();
+        // String type = doc.select("li.data").get(0).select("a").get(2).text();
+        // String actor = doc.select("li.data").get(2).text().replace("主演：", "");
+        // String director = doc.select("li.data").get(3).text().replace("导演：", "");
+        // [BUG修复] 添加边界检查，避免页面结构不同时IndexOutOfBoundsException
+        Elements liData = doc.select("li.data");
+        String year = liData.size() > 0 && liData.get(0).select("a").size() > 0 ? liData.get(0).select("a").get(0).text() : "";
+        String area = liData.size() > 0 && liData.get(0).select("a").size() > 1 ? liData.get(0).select("a").get(1).text() : "";
+        String type = liData.size() > 0 && liData.get(0).select("a").size() > 2 ? liData.get(0).select("a").get(2).text() : "";
+        String actor = liData.size() > 2 ? liData.get(2).text().replace("主演：", "") : "";
+        String director = liData.size() > 3 ? liData.get(3).text().replace("导演：", "") : "";
         String content = doc.select("div.content_desc > span").text();
 
         Vod vod = new Vod();
