@@ -242,8 +242,6 @@ public class IQIYI extends Spider {
         if (optJSONArray3 == null) {
             // 如果没有剧集列表，则将当前视频作为唯一一集
             optJSONArray3 = new JSONArray();
-            // [BUG修复] optJSONObject(i)可能返回null，添加null检查
-            if (optJSONObject3 == null) continue;
             optJSONArray3.put(jSONObject);
         }
         
@@ -251,6 +249,8 @@ public class IQIYI extends Spider {
         ArrayList<String> arrayList3 = new ArrayList<>();
         for (int i3 = 0; i3 < optJSONArray3.length(); i3++) {
             JSONObject optJSONObject3 = optJSONArray3.optJSONObject(i3);
+            // [BUG修复] optJSONObject(i)可能返回null，添加null检查
+            if (optJSONObject3 == null) continue;
             // 构建剧集信息，格式为："集数 标题$播放URL"
             arrayList3.add(optJSONObject3.optString("order") + " " + optJSONObject3.optString("subtitle") + "$" + optJSONObject3.optString("playUrl"));
         }
