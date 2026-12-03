@@ -4,6 +4,12 @@
     "dockerfile": "Dockerfile"
   },
 
+  "features": {
+    "ghcr.io/devcontainers/features/powershell:1": {
+      "version": "latest"
+    }
+  },
+
   "postCreateCommand": "bash .devcontainer/setup-android.sh",
 
   "remoteUser": "vscode"
